@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speech Volume Editor</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f3f4f6;
+      color: #111827;
+      padding: 16px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 520px;
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 20px 20px 18px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+      font-weight: 600;
+    }
+
+    .subtitle {
+      margin: 0 0 18px;
+      font-size: 0.9rem;
+      color: #4b5563;
+    }
+
+    .volume-display {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+      font-size: 0.95rem;
+    }
+
+    .label {
+      color: #4b5563;
+    }
+
+    .value {
+      font-size: 1.4rem;
+      font-weight: 600;
+    }
+
+    .bar-wrap {
+      margin: 8px 0 4px;
+    }
+
+    .bar {
+      width: 100%;
+      height: 16px;
+      border-radius: 999px;
+      background: #e5e7eb;
+      overflow: hidden;
+    }
+
+    .fill {
+      height: 100%;
+      width: 50%;
+      background: #3b82f6;
+      transition: width 120ms ease;
+    }
+
+    .ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: #6b7280;
+      margin-top: 4px;
+    }
+
+    .input-label {
+      display: block;
+      margin-top: 18px;
+      margin-bottom: 6px;
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      border-radius: 4px;
+      border: 1px solid #d1d5db;
+      padding: 8px 10px;
+      font-size: 0.95rem;
+    }
+
+    input[type="text"]:focus {
+      outline: 2px solid #60a5fa;
+      outline-offset: 1px;
+      border-color: #60a5fa;
+    }
+
+    button {
+      border-radius: 4px;
+      border: 1px solid #2563eb;
+      background: #2563eb;
+      color: #ffffff;
+      padding: 0 14px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      height: 34px;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+      border-color: #1d4ed8;
+    }
+
+    button:active {
+      background: #1e40af;
+      border-color: #1e40af;
+    }
+
+    .secondary {
+      margin-top: 12px;
+      width: 100%;
+      border-color: #4b5563;
+      background: #ffffff;
+      color: #111827;
+      height: 32px;
+    }
+
+    .secondary:hover {
+      background: #f3f4f6;
+    }
+
+    .status {
+      margin-top: 10px;
+      min-height: 22px;
+      font-size: 0.9rem;
+      color: #111827;
+    }
+
+    .small {
+      margin-top: 10px;
+      font-size: 0.8rem;
+      color: #6b7280;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>Speech Volume Editor</h1>
+    <p class="subtitle">Type a command to change the volume, then play a test beep.</p>
+
+    <div class="volume-display">
+      <div class="label">Current volume</div>
+      <div class="value"><span id="volumeValue">50</span>%</div>
+    </div>
+
+    <div class="bar-wrap">
+      <div class="bar" aria-label="Volume level">
+        <div class="fill" id="volumeFill"></div>
+      </div>
+      <div class="ticks"><span>0%</span><span>100%</span></div>
+    </div>
+
+    <label class="input-label" for="commandInput">Commands: louder, quieter, LOUDER, QUIETER</label>
+    <div class="input-row">
+      <input
+        id="commandInput"
+        type="text"
+        placeholder="Type a command and press Enter or Apply"
+        autocomplete="off"
+      />
+      <button id="applyBtn">Apply</button>
+    </div>
+
+    <button class="secondary" id="playToneBtn">Play test beep</button>
+    <div class="status" id="status">Type a command and press Enter or Apply.</div>
+    <p class="small">A terrible interface for changing volume: instead of dragging a slider, the user must type words to control it.</p>
+  </main>
+
+  <script>
+    const volumeValue = document.getElementById('volumeValue');
+    const volumeFill = document.getElementById('volumeFill');
+    const commandInput = document.getElementById('commandInput');
+    const applyBtn = document.getElementById('applyBtn');
+    const status = document.getElementById('status');
+    const playToneBtn = document.getElementById('playToneBtn');
+
+    let volume = 50;
+    let audioCtx = null;
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function updateUI() {
+      volumeValue.textContent = volume;
+      volumeFill.style.width = volume + '%';
+    }
+
+    function setStatus(message) {
+      status.innerHTML = message;
+    }
+
+    function processCommand(raw) {
+      const original = raw.trim();
+      const normalized = original.toLowerCase();
+
+      if (!original) {
+        setStatus('Please type a command like <strong>louder</strong> or <strong>quieter</strong>.');
+        return;
+      }
+
+      const isAllCaps = original === original.toUpperCase() && /[A-Z]/.test(original);
+      const step = isAllCaps ? 2 : 1;
+      const before = volume;
+
+      if (normalized === 'louder') {
+        volume = clamp(volume + step, 0, 100);
+        setStatus(`Command accepted: <strong>${original}</strong> → volume increased by <strong>${volume - before}</strong>.`);
+      } else if (normalized === 'quieter') {
+        volume = clamp(volume - step, 0, 100);
+        setStatus(`Command accepted: <strong>${original}</strong> → volume decreased by <strong>${before - volume}</strong>.`);
+      } else {
+        setStatus(`Unrecognized command: <strong>${original}</strong>. Try louder or quieter.`);
+      }
+
+      updateUI();
+      commandInput.value = '';
+      commandInput.focus();
+    }
+
+    async function playBeep() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume();
+        }
+
+        const oscillator = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        oscillator.type = 'sine';
+        oscillator.frequency.value = 440;
+        gain.gain.value = volume / 100;
+
+        oscillator.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        gain.gain.setValueAtTime(volume / 100, now);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, volume / 100), now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+        oscillator.start(now);
+        oscillator.stop(now + 0.36);
+
+        setStatus(`Played test beep at <strong>${volume}%</strong> volume.`);
+      } catch (err) {
+        setStatus('Audio preview could not start in this browser.');
+      }
+    }
+
+    applyBtn.addEventListener('click', () => processCommand(commandInput.value));
+    commandInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') processCommand(commandInput.value);
+    });
+    playToneBtn.addEventListener('click', playBeep);
+
+    updateUI();
+  </script>
+</body>
+</html>
